@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>SYNAPSE — Behaviour-Driven Interface</title>
+  <style>
+    :root{
+      --bg:#05060a;
+      --fg:#e9eefc;
+      --muted:#9aa6c6;
+      --glass: rgba(255,255,255,.06);
+      --glass2: rgba(255,255,255,.10);
+      --line: rgba(140,170,255,.18);
+      --accent1:#7c4dff;
+      --accent2:#00e5ff;
+      --accent3:#00ffa8;
+      --shadow: 0 20px 60px rgba(0,0,0,.45);
+      --radius: 18px;
+    }
+
+    *{ box-sizing:border-box; }
+    html,body{ height:100%; }
+    body{
+      margin:0;
+      background: radial-gradient(1200px 800px at 20% 10%, rgba(124,77,255,.12), transparent 55%),
+                  radial-gradient(1000px 700px at 80% 20%, rgba(0,229,255,.10), transparent 60%),
+                  radial-gradient(900px 700px at 60% 90%, rgba(0,255,168,.08), transparent 60%),
+                  var(--bg);
+      color:var(--fg);
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial, "Apple Color Emoji","Segoe UI Emoji";
+      overflow-x:hidden;
+    }
+
+    /* Background canvas */
+    #neural {
+      position:fixed;
+      inset:0;
+      z-index:-2;
+      opacity:.9;
+    }
+
+    /* Subtle noise */
+    .noise {
+      position:fixed; inset:0; z-index:-1;
+      background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='.35'/%3E%3C/svg%3E");
+      mix-blend-mode: overlay;
+      opacity:.16;
+      pointer-events:none;
+    }
+
+    /* Top HUD */
+    .hud {
+      position:fixed;
+      top:14px; left:14px; right:14px;
+      display:flex;
+      gap:12px;
+      align-items:center;
+      justify-content:space-between;
+      z-index:20;
+      pointer-events:none;
+    }
+    .hud .pill {
+      pointer-events:auto;
+      display:flex;
+      gap:10px;
+      align-items:center;
+      padding:10px 12px;
+      border:1px solid var(--line);
+      background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.03));
+      border-radius:999px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      font-size:12px;
+      color:var(--muted);
+    }
+    .dot {
+      width:10px; height:10px; border-radius:50%;
+      background: radial-gradient(circle at 30% 30%, #fff, rgba(255,255,255,.2) 35%, transparent 70%),
+                  linear-gradient(90deg, var(--accent1), var(--accent2));
+      box-shadow: 0 0 18px rgba(0,229,255,.25);
+    }
+    .hud strong { color: var(--fg); font-weight: 650; }
+    .hud .btn {
+      cursor:pointer;
+      border:none;
+      color:var(--fg);
+      background: linear-gradient(90deg, rgba(124,77,255,.35), rgba(0,229,255,.25));
+      border:1px solid rgba(200,220,255,.22);
+      padding:10px 12px;
+      border-radius:999px;
+      font-size:12px;
+      transition:.2s transform, .2s filter, .2s background;
+      pointer-events:auto;
+    }
+    .hud .btn:hover{ transform: translateY(-1px); filter: brightness(1.1); }
+    .hud .btn:active{ transform: translateY(0px); }
+
+    /* Main layout */
+    .wrap{
+      width:min(1100px, 92vw);
+      margin: 0 auto;
+      padding: 120px 0 140px;
+    }
+
+    /* Hero */
+    .hero{
+      display:grid;
+      grid-template-columns: 1.3fr .9fr;
+      gap: 24px;
+      align-items: start;
+      margin-top: 26px;
+    }
+    @media (max-width: 900px){
+      .hero{ grid-template-columns:1fr; }
+    }
+
+    .card{
+      border:1px solid var(--line);
+      background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.03));
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      overflow:hidden;
+    }
+
+    .hero .left{
+      padding: 28px 28px 22px;
+      position:relative;
+    }
+    .kicker{
+      display:inline-flex;
+      gap:8px;
+      align-items:center;
+      padding: 8px 10px;
+      border-radius: 999px;
+      border:1px solid rgba(200,220,255,.22);
+      background: rgba(0,0,0,.18);
+      color: var(--muted);
+      font-size: 12px;
+    }
+    h1{
+      margin: 14px 0 10px;
+      font-size: clamp(34px, 4.2vw, 56px);
+      line-height: 1.05;
+      letter-spacing: -0.02em;
+    }
+    .lead{
+      margin: 0 0 18px;
+      color: rgba(233,238,252,.80);
+      font-size: 15.5px;
+      line-height: 1.55;
+      max-width: 60ch;
+    }
+
+    .ctaRow{
+      display:flex;
+      gap:12px;
+      flex-wrap:wrap;
+      align-items:center;
+      margin-top: 16px;
+    }
+    .cta{
+      cursor:pointer;
+      border:none;
+      color:var(--fg);
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-weight: 650;
+      letter-spacing:.2px;
+      background: linear-gradient(90deg, rgba(124,77,255,.55), rgba(0,229,255,.35));
+      border: 1px solid rgba(200,220,255,.22);
+      transition:.2s transform, .2s filter;
+    }
+    .cta:hover{ transform: translateY(-1px); filter: brightness(1.06); }
+    .ghost{
+      cursor:pointer;
+      border:1px solid rgba(200,220,255,.22);
+      background: rgba(0,0,0,.18);
+      color: rgba(233,238,252,.88);
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-weight: 650;
+      transition:.2s transform, .2s background;
+    }
+    .ghost:hover{ transform: translateY(-1px); background: rgba(255,255,255,.06); }
+
+    .hero .right{
+      padding: 18px;
+    }
+    .panel{
+      padding: 14px 14px 12px;
+      border-radius: 14px;
+      border:1px solid rgba(200,220,255,.16);
+      background: rgba(0,0,0,.20);
+      margin-bottom: 12px;
+    }
+    .panel h3{
+      margin:0 0 6px;
+      font-size: 13px;
+      color: rgba(233,238,252,.92);
+      letter-spacing:.2px;
+    }
+    .panel p{
+      margin:0;
+      color: rgba(233,238,252,.72);
+      font-size: 12.5px;
+      line-height: 1.55;
+    }
+    .meter{
+      margin-top: 10px;
+      height:10px;
+      border-radius: 999px;
+      background: rgba(255,255,255,.08);
+      border:1px solid rgba(200,220,255,.14);
+      overflow:hidden;
+    }
+    .meter > i{
+      display:block;
+      height:100%;
+      width: 20%;
+      background: linear-gradient(90deg, rgba(124,77,255,.9), rgba(0,229,255,.85));
+      border-radius:999px;
+      box-shadow: 0 0 22px rgba(0,229,255,.25);
+      transition: width .25s ease;
+    }
+
+    /* Modules */
+    .modules{
+      margin-top: 26px;
+      display:grid;
+      grid-template-columns: repeat(12, 1fr);
+      gap: 14px;
+    }
+    .module{
+      grid-column: span 6;
+      padding: 18px 18px 16px;
+      transform: translateY(20px);
+      opacity: 0;
+      transition: .5s ease;
+      position:relative;
+    }
+    .module.show{ transform: translateY(0px); opacity:1; }
+    .module h2{
+      margin:0 0 8px;
+      font-size: 18px;
+      letter-spacing: -0.01em;
+    }
+    .module p{
+      margin:0;
+      color: rgba(233,238,252,.78);
+      font-size: 14px;
+      line-height: 1.6;
+    }
+    .tagrow{
+      display:flex; flex-wrap:wrap; gap:8px;
+      margin-top: 12px;
+    }
+    .tag{
+      font-size: 12px;
+      color: rgba(233,238,252,.78);
+      border: 1px solid rgba(200,220,255,.18);
+      background: rgba(0,0,0,.18);
+      padding: 7px 10px;
+      border-radius: 999px;
+    }
+    .module .glow{
+      position:absolute; inset:-1px; border-radius: var(--radius);
+      pointer-events:none;
+      background: radial-gradient(400px 220px at var(--mx, 30%) var(--my, 30%), rgba(0,229,255,.18), transparent 60%);
+      opacity:.7;
+      mix-blend-mode: screen;
+    }
+    @media (max-width: 900px){
+      .module{ grid-column: span 12; }
+    }
+
+    /* Reveal / CTA */
+    .reveal{
+      margin-top: 26px;
+      padding: 26px;
+      text-align:center;
+      position:relative;
+    }
+    .reveal h2{
+      margin:0 0 8px;
+      font-size: 22px;
+      letter-spacing: -.01em;
+    }
+    .reveal p{
+      margin: 0 auto 14px;
+      color: rgba(233,238,252,.78);
+      max-width: 70ch;
+      line-height:1.6;
+    }
+    .inputRow{
+      display:flex;
+      gap: 10px;
+      justify-content:center;
+      flex-wrap:wrap;
+      margin-top: 10px;
+    }
+    input{
+      width: min(560px, 92vw);
+      padding: 13px 14px;
+      border-radius: 14px;
+      border:1px solid rgba(200,220,255,.20);
+      background: rgba(0,0,0,.25);
+      color: var(--fg);
+      outline:none;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.03);
+    }
+    input::placeholder{ color: rgba(233,238,252,.45); }
+    .send{
+      padding: 13px 14px;
+      border-radius: 14px;
+      border:1px solid rgba(200,220,255,.22);
+      background: linear-gradient(90deg, rgba(0,255,168,.22), rgba(0,229,255,.22));
+      color: var(--fg);
+      cursor:pointer;
+      font-weight: 700;
+      transition:.2s transform;
+    }
+    .send:hover{ transform: translateY(-1px); }
+
+    /* Toast */
+    .toast{
+      position:fixed;
+      bottom: 16px; left:50%;
+      transform: translateX(-50%);
+      padding: 10px 12px;
+      border-radius: 999px;
+      border:1px solid rgba(200,220,255,.20);
+      background: rgba(0,0,0,.55);
+      color: rgba(233,238,252,.88);
+      font-size: 12px;
+      box-shadow: var(--shadow);
+      opacity: 0;
+      pointer-events:none;
+      transition: .25s ease;
+      z-index: 50;
+    }
+    .toast.show{ opacity:1; transform: translateX(-50%) translateY(-4px); }
+
+    /* Accessibility */
+    .sr{
+      position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="neural"></canvas>
+  <div class="noise"></div>
+
+  <div class="hud">
+    <div class="pill">
+      <span class="dot"></span>
+      <span><strong>SYNAPSE</strong> · Behaviour-Driven Interface</span>
+    </div>
+    <div style="display:flex; gap:10px; align-items:center;">
+      <div class="pill" id="modePill">
+        Mode: <strong id="modeLabel">Analyzing</strong>
+      </div>
+      <button class="btn" id="jumpBtn">Jump → Reveal</button>
+    </div>
+  </div>
+
+  <main class="wrap" id="top">
+    <section class="hero">
+      <div class="card left">
+        <div class="kicker">
+          <span class="dot"></span>
+          <span>Interface adaptative · Sans menu · Immersion Web</span>
+        </div>
+        <h1>You don’t browse. You connect.</h1>
+        <p class="lead">
+          Cette démo simule une expérience “IA” sans IA : l’interface change selon ton comportement
+          (vitesse de scroll, mouvements, hésitations) pour te proposer un parcours <b>unique</b>.
+        </p>
+
+        <div class="ctaRow">
+          <button class="cta" id="startBtn">Démarrer l’expérience</button>
+          <button class="ghost" id="aboutBtn">Voir le concept</button>
+        </div>
+
+        <p class="lead" style="margin-top:14px; color:rgba(233,238,252,.62); font-size:13px;">
+          Astuce : scrolle vite pour “Condensed”, explore lentement pour “Deep Dive”.
+        </p>
+      </div>
+
+      <div class="card right">
+        <div class="panel">
+          <h3>Signal</h3>
+          <p>Vitesse de scroll + mouvement souris → adaptation UI.</p>
+          <div class="meter" aria-label="Signal strength"><i id="signalBar"></i></div>
+        </div>
+        <div class="panel">
+          <h3>Profil estimé</h3>
+          <p id="profileText">En cours de calibration…</p>
+        </div>
+        <div class="panel">
+          <h3>Modules</h3>
+          <p>Ils apparaissent comme des “connexions”.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="modules" id="modules">
+      <article class="card module" data-module="problem">
+        <div class="glow"></div>
+        <h2>Problem</h2>
+        <p>
+          Les sites “portfolio” se ressemblent tous. Ici, tu montres que tu sais créer une expérience :
+          une interface qui réagit au comportement, pas un scroll figé.
+        </p>
+        <div class="tagrow">
+          <span class="tag">UX expérimental</span>
+          <span class="tag">Branding immersif</span>
+          <span class="tag">Behaviour logic</span>
+        </div>
+      </article>
+
+      <article class="card module" data-module="concept">
+        <div class="glow"></div>
+        <h2>Concept</h2>
+        <p>
+          Zéro menu traditionnel : l’utilisateur explore, et le site “déduit” un mode (Condensed / Deep Dive / Guided).
+          On crée une sensation d’interface vivante.
+        </p>
+        <div class="tagrow">
+          <span class="tag">Navigation non-linéaire</span>
+          <span class="tag">Micro-interactions</span>
+          <span class="tag">Reveal progressif</span>
+        </div>
+      </article>
+
+      <article class="card module" data-module="technology">
+        <div class="glow"></div>
+        <h2>Technology</h2>
+        <p>
+          Canvas pour le réseau neuronal + logique JS (scroll speed, dwell time, intent). Aucun framework requis,
+          parfait pour une démo rapide sur ton site de dev.
+        </p>
+        <div class="tagrow">
+          <span class="tag">Canvas</span>
+          <span class="tag">IntersectionObserver</span>
+          <span class="tag">Vanilla JS</span>
+        </div>
+      </article>
+
+      <article class="card module" data-module="interaction">
+        <div class="glow"></div>
+        <h2>Live Interaction</h2>
+        <p id="liveText">
+          Bouge la souris et scrolle : la lueur et le mode changent en temps réel.
+        </p>
+        <div class="tagrow">
+          <span class="tag">Adaptive UI</span>
+          <span class="tag">Motion UX</span>
+          <span class="tag">System feedback</span>
+        </div>
+      </article>
+    </section>
+
+    <section class="card reveal" id="reveal">
+      <h2 id="revealTitle">Reveal</h2>
+      <p id="revealText">
+        Quand tu as assez exploré, l’interface “révèle” la vraie présentation du projet.
+        Ici, c’est ton call-to-action final.
+      </p>
+      <div class="inputRow">
+        <label class="sr" for="msg">Message</label>
+        <input id="msg" placeholder="Décris ce que tu veux construire (ex: site animé, app, branding…)" />
+        <button class="send" id="sendBtn">Envoyer</button>
+      </div>
+      <p style="margin-top:12px; color:rgba(233,238,252,.55); font-size:12.5px;">
+        (Démo) Le bouton simule l’envoi et te donne un retour UI.
+      </p>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+/* =========================
+   SYNAPSE — Behaviour engine
+   ========================= */
+
+const modeLabel = document.getElementById('modeLabel');
+const profileText = document.getElementById('profileText');
+const signalBar = document.getElementById('signalBar');
+const toast = document.getElementById('toast');
+
+const startBtn = document.getElementById('startBtn');
+const aboutBtn = document.getElementById('aboutBtn');
+const jumpBtn  = document.getElementById('jumpBtn');
+
+const modulesEl = document.getElementById('modules');
+const revealEl  = document.getElementById('reveal');
+const sendBtn   = document.getElementById('sendBtn');
+const msgInput  = document.getElementById('msg');
+
+let lastScrollY = window.scrollY;
+let lastTime = performance.now();
+let scrollSpeed = 0;   // px/ms
+let mouseEnergy = 0;   // 0..1
+let dwell = 0;         // seconds-ish
+let mode = 'Analyzing';
+
+function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
+
+function setToast(text){
+  toast.textContent = text;
+  toast.classList.add('show');
+  clearTimeout(setToast._t);
+  setToast._t = setTimeout(()=>toast.classList.remove('show'), 1600);
+}
+
+function updateMode(){
+  // Normalized signal
+  const speedN = clamp(scrollSpeed * 14, 0, 1);     // adjust sensitivity
+  const signal = clamp((speedN*0.65 + mouseEnergy*0.35), 0, 1);
+
+  // Decide mode
+  let next = mode;
+  if (speedN > 0.65) next = 'Condensed';
+  else if (dwell > 6 && speedN < 0.15) next = 'Deep Dive';
+  else if (mouseEnergy > 0.75 && speedN < 0.35) next = 'Guided';
+  else next = 'Analyzing';
+
+  if (next !== mode){
+    mode = next;
+    setToast(`Mode: ${mode}`);
+  }
+
+  modeLabel.textContent = mode;
+  signalBar.style.width = `${Math.round(18 + signal*78)}%`;
+
+  // Profile text
+  if (mode === 'Condensed'){
+    profileText.textContent = "Tu vas droit au but. Je te montre la version courte + les points clés.";
+  } else if (mode === 'Deep Dive'){
+    profileText.textContent = "Tu explores en profondeur. Je te déplie le concept, la tech, et les choix UX.";
+  } else if (mode === 'Guided'){
+    profileText.textContent = "Tu interagis beaucoup. Je te guide avec feedbacks et micro-indications.";
+  } else {
+    profileText.textContent = "Calibration en cours… continue à scroller / interagir.";
+  }
+
+  // Adapt some copy live
+  const liveText = document.getElementById('liveText');
+  if (mode === 'Condensed'){
+    liveText.textContent = "Mode condensé : moins de blabla, plus de punch. Va au Reveal en bas.";
+  } else if (mode === 'Deep Dive'){
+    liveText.textContent = "Mode deep dive : observe les modules, la lueur suit ton intention, tout est progressif.";
+  } else if (mode === 'Guided'){
+    liveText.textContent = "Mode guidé : je réponds à tes actions. Continue à bouger/scruter l’écran.";
+  } else {
+    liveText.textContent = "Bouge la souris et scrolle : la lueur et le mode changent en temps réel.";
+  }
+
+  // Reveal copy
+  const revealTitle = document.getElementById('revealTitle');
+  const revealText  = document.getElementById('revealText');
+  if (mode === 'Condensed'){
+    revealTitle.textContent = "Reveal · Résumé";
+    revealText.textContent  = "Tu aimes l’efficacité : voici le CTA direct. Dis-moi ton besoin, je te réponds vite.";
+  } else if (mode === 'Deep Dive'){
+    revealTitle.textContent = "Reveal · Étude de cas";
+    revealText.textContent  = "Tu veux comprendre : propose ton projet (objectif, audience, contraintes), je te fais une approche structurée.";
+  } else if (mode === 'Guided'){
+    revealTitle.textContent = "Reveal · Accompagnement";
+    revealText.textContent  = "Tu veux être guidé : décris ton idée, je te renvoie un plan + stack + étapes claires.";
+  } else {
+    revealTitle.textContent = "Reveal";
+    revealText.textContent  = "Quand tu as assez exploré, l’interface révèle la présentation finale du projet.";
+  }
+}
+
+window.addEventListener('scroll', ()=>{
+  const now = performance.now();
+  const dy = Math.abs(window.scrollY - lastScrollY);
+  const dt = Math.max(1, now - lastTime);
+  scrollSpeed = dy / dt; // px/ms
+  lastScrollY = window.scrollY;
+  lastTime = now;
+});
+
+let lastMove = performance.now();
+window.addEventListener('mousemove', (e)=>{
+  const now = performance.now();
+  const dt = Math.max(1, now - lastMove);
+  lastMove = now;
+  // Higher energy when frequent movement
+  mouseEnergy = clamp(mouseEnergy * 0.92 + (30/dt) * 0.08, 0, 1);
+
+  // For module glow
+  const x = (e.clientX / window.innerWidth) * 100;
+  const y = (e.clientY / window.innerHeight) * 100;
+  document.documentElement.style.setProperty('--mx', x + '%');
+  document.documentElement.style.setProperty('--my', y + '%');
+});
+
+setInterval(()=>{
+  // dwell: how long user is active (low scroll speed)
+  const active = scrollSpeed < 0.20 ? 1 : 0.4;
+  dwell = clamp(dwell + 0.35 * active, 0, 999);
+
+  // decay mouseEnergy gently
+  mouseEnergy = clamp(mouseEnergy * 0.94, 0, 1);
+
+  updateMode();
+}, 240);
+
+/* Reveal modules on view */
+const modules = [...document.querySelectorAll('.module')];
+const io = new IntersectionObserver((entries)=>{
+  for(const ent of entries){
+    if(ent.isIntersecting) ent.target.classList.add('show');
+  }
+},{ threshold: 0.15 });
+
+modules.forEach(m=>io.observe(m));
+
+/* Buttons */
+startBtn.addEventListener('click', ()=>{
+  modulesEl.scrollIntoView({behavior:'smooth', block:'start'});
+});
+aboutBtn.addEventListener('click', ()=>{
+  setToast("Concept: navigation adaptative + modules progressifs.");
+  modulesEl.scrollIntoView({behavior:'smooth', block:'start'});
+});
+jumpBtn.addEventListener('click', ()=>{
+  revealEl.scrollIntoView({behavior:'smooth', block:'start'});
+});
+
+sendBtn.addEventListener('click', ()=>{
+  const val = msgInput.value.trim();
+  if(!val){
+    setToast("Écris un message avant d’envoyer.");
+    msgInput.focus();
+    return;
+  }
+  setToast("Message simulé envoyé ✔");
+  msgInput.value = "";
+});
+
+/* =========================
+   Neural background (Canvas)
+   ========================= */
+const canvas = document.getElementById('neural');
+const ctx = canvas.getContext('2d', { alpha: true });
+let W=0,H=0, DPR=1;
+
+function resize(){
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = canvas.width  = Math.floor(window.innerWidth * DPR);
+  H = canvas.height = Math.floor(window.innerHeight * DPR);
+  canvas.style.width  = window.innerWidth + "px";
+  canvas.style.height = window.innerHeight + "px";
+}
+window.addEventListener('resize', resize);
+resize();
+
+const N = 60;
+const nodes = Array.from({length:N}, ()=>({
+  x: Math.random(), y: Math.random(),
+  vx: (Math.random()-.5)*0.0008, vy:(Math.random()-.5)*0.0008,
+  s: 0.7 + Math.random()*1.4
+}));
+
+function draw(){
+  ctx.clearRect(0,0,W,H);
+
+  // background haze
+  const g = ctx.createRadialGradient(W*0.2, H*0.2, 10, W*0.2, H*0.2, Math.max(W,H));
+  g.addColorStop(0, `rgba(124,77,255,${0.08})`);
+  g.addColorStop(0.45, `rgba(0,229,255,${0.05})`);
+  g.addColorStop(1, `rgba(0,0,0,0)`);
+  ctx.fillStyle = g;
+  ctx.fillRect(0,0,W,H);
+
+  // mouse attractor
+  // Use CSS vars set by mousemove; fallback center
+  const mx = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--mx'))/100 || 0.5;
+  const my = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--my'))/100 || 0.5;
+  const ax = mx * W;
+  const ay = my * H;
+
+  // Link distance adapts with mode
+  const baseDist = (mode === 'Condensed') ? 110 : (mode === 'Deep Dive' ? 170 : 140);
+  const linkDist = baseDist * DPR;
+
+  // draw links
+  for(let i=0;i<N;i++){
+    const a = nodes[i];
+    const axp = a.x*W, ayp=a.y*H;
+    for(let j=i+1;j<N;j++){
+      const b = nodes[j];
+      const bxp=b.x*W, byp=b.y*H;
+      const dx = axp-bxp, dy=ayp-byp;
+      const d2 = dx*dx+dy*dy;
+      if(d2 < linkDist*linkDist){
+        const d = Math.sqrt(d2);
+        const alpha = (1 - d/linkDist) * 0.28;
+        // Color shifts with mode
+        let r=90,gc=160,bl=255;
+        if(mode==='Condensed'){ r=0; gc=229; bl=255; }
+        if(mode==='Deep Dive'){ r=124; gc=77; bl=255; }
+        if(mode==='Guided'){ r=0; gc=255; bl=168; }
+        ctx.strokeStyle = `rgba(${r},${gc},${bl},${alpha})`;
+        ctx.lineWidth = 1*DPR;
+        ctx.beginPath();
+        ctx.moveTo(axp, ayp);
+        ctx.lineTo(bxp, byp);
+        ctx.stroke();
+      }
+    }
+  }
+
+  // draw nodes
+  for(const n of nodes){
+    // gentle drift + mouse pull
+    const x = n.x*W, y=n.y*H;
+    const dx = ax - x, dy = ay - y;
+    const pull = 0.0000006 * (1 + mouseEnergy*2); // stronger with interaction
+    n.vx += dx * pull;
+    n.vy += dy * pull;
+
+    n.x += n.vx;
+    n.y += n.vy;
+    n.vx *= 0.985;
+    n.vy *= 0.985;
+
+    // bounce
+    if(n.x < 0){ n.x=0; n.vx*=-1; }
+    if(n.y < 0){ n.y=0; n.vy*=-1; }
+    if(n.x > 1){ n.x=1; n.vx*=-1; }
+    if(n.y > 1){ n.y=1; n.vy*=-1; }
+
+    // node glow
+    const radius = (1.6 + n.s) * DPR;
+    let rr=124, gg=77, bb=255;
+    if(mode==='Condensed'){ rr=0; gg=229; bb=255; }
+    if(mode==='Guided'){ rr=0; gg=255; bb=168; }
+
+    const grd = ctx.createRadialGradient(x,y,0,x,y,18*DPR);
+    grd.addColorStop(0, `rgba(${rr},${gg},${bb},0.75)`);
+    grd.addColorStop(1, `rgba(${rr},${gg},${bb},0)`);
+    ctx.fillStyle = grd;
+    ctx.beginPath();
+    ctx.arc(x,y,14*DPR,0,Math.PI*2);
+    ctx.fill();
+
+    ctx.fillStyle = `rgba(233,238,252,0.85)`;
+    ctx.beginPath();
+    ctx.arc(x,y,radius,0,Math.PI*2);
+    ctx.fill();
+  }
+
+  requestAnimationFrame(draw);
+}
+draw();
+</script>
+</body>
+</html>
